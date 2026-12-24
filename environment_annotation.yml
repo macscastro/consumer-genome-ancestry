@@ -1,0 +1,18 @@
+# Tools for run_annotation.sh only. They need other versions of shared programs, so they get their own environment.
+name: consumer-genome-annotation
+channels:
+  - conda-forge
+  - bioconda
+  - nodefaults
+dependencies:
+  - python=3.13
+  - snakemake-minimal=9
+  - bcftools
+  - curl
+  - openjdk=17
+  - pharmcat3=3.5.1
+  - haplogrep3=3.2.2
+  - yleaf=4.1.9
+  - weasyprint
+  - markdown
+  - font-ttf-ubuntu

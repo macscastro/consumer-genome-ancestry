@@ -1,0 +1,8 @@
+# A quick test on a public person: bash run.sh --example
+# run.sh writes this file from the public panel. The repository holds nobody's genotypes.
+raw_file: results_example/HG00742_chr22.csv
+example_person: HG00742
+out_dir: results_example
+chromosomes: ["22"]
+# This person is in the 1000 Genomes panel, so they are taken out of it first.
+exclude_people: [HG00742]

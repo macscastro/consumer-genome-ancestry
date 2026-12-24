@@ -1,0 +1,16 @@
+# DNA data and results never belong in this repository.
+/data/
+/results*/
+*PRIVATE*
+*.pdf
+/reference/
+/*.csv
+/*.txt
+/*.tsv
+/*.zip
+*.vcf*
+*.bcf*
+*.pgen
+.snakemake/
+__pycache__/
+*.log
