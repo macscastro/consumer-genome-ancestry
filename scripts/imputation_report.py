@@ -6,6 +6,8 @@ import json
 import subprocess
 from collections import Counter
 
+from clean_and_lift import MIN_KNOWN, MIN_SNPS_PER_MB
+
 BINS = [(0, 0.005), (0.005, 0.01), (0.01, 0.05), (0.05, 0.5000001)]
 CUTOFFS = [0, 0.9, 0.95, 0.99]
 
@@ -91,10 +93,19 @@ def main():
     mismatch = wrong / (match["used"] + match["x_het_dropped"] + wrong)
     call_rate, lift_rate = clean["autosomal_call_rate"], clean["lift_rate"]
     checks = [
-        ("Autosomal call rate", call_rate, "at least 97%", (call_rate or 0) >= 0.97),
-        ("SNPs lifted to GRCh38", lift_rate, "at least 95%", (lift_rate or 0) >= 0.95),
-        ("SNPs that disagree with the panel's alleles", mismatch, "below 1%", mismatch < 0.01),
+        ("Autosomal call rate", pct(call_rate), "at least 97%", (call_rate or 0) >= 0.97),
+        ("SNPs lifted to GRCh38", pct(lift_rate), "at least 95%", (lift_rate or 0) >= 0.95),
+        ("SNPs that disagree with the panel's alleles", pct(mismatch), "below 1%", mismatch < 0.01),
     ]
+    # Results started with the first version of this tool do not have the next two.
+    per_mb = clean.get("snps_per_mb")
+    if per_mb is not None:
+        checks.append(("SNPs per million bases", f"{per_mb:.0f}", f"at least {MIN_SNPS_PER_MB}",
+                       per_mb >= MIN_SNPS_PER_MB))
+    known = clean.get("known_snps", {"found": 0})
+    if known["found"] >= MIN_KNOWN:
+        rate = known["in_place"] / known["found"]
+        checks.insert(0, ("Well-known SNPs at their build 37 position", pct(rate), "at least 95%", rate >= 0.95))
 
     with open(a.out, "w") as fh:
         w = lambda s="": fh.write(s + "\n")
@@ -106,7 +117,7 @@ def main():
           f"Genetic sex: {clean['sex']}.\n")
         w("| Check | Value | Wanted | Result |\n| --- | --- | --- | --- |")
         for name, value, wanted, ok in checks:
-            w(f"| {name} | {pct(value)} | {wanted} | {'PASS' if ok else 'CHECK'} |")
+            w(f"| {name} | {value} | {wanted} | {'PASS' if ok else 'CHECK'} |")
         w()
         w("## Typed SNPs matched to the 1000 Genomes 30x panel\n")
         w("| Item | SNPs |\n| --- | --- |")

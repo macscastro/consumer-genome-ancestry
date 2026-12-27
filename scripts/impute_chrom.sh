@@ -4,17 +4,16 @@
 set -euo pipefail
 
 chrom=$1; lifted=$2; stats=$3; gmap=$4; outdir=$5; scratch=$6; url=$7; md5=$8
-memory=$9; window=${10}; threads=${11}; min_ac=${12}; holdout=${13}; exclude=${14}
+memory=$9; window=${10}; threads=${11}; min_ac=${12}; holdout=${13}; exclude=${14}; raw=${15}
 
 here=$(dirname "${BASH_SOURCE[0]}")
 work="$scratch/impute_$chrom"
-raw="$scratch/$(basename "$url")"
 ref="$work/panel.vcf.gz"
 typed="$outdir/typed/$chrom.vcf.gz"
 mkdir -p "$work" "$outdir"/{imputed,holdout,logs,kg_sites,match,typed}
 trap 'rm -rf "$work"' EXIT
 
-# 1. Download the panel.
+# 1. Download the panel, or check the file that was fetched ahead.
 bash "$here/get_panel.sh" "$url" "$md5" "$raw"
 
 # 2. Keep SNPs and small indels seen at least min_ac times. The same pass saves the

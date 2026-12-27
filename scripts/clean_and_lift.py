@@ -9,8 +9,10 @@ import csv
 import gzip
 import json
 import re
+import sys
 from bisect import bisect_right
 from collections import Counter, defaultdict
+from pathlib import Path
 
 COMPLEMENT = {"A": "T", "C": "G", "G": "C", "T": "A"}
 AUTOSOMES = [str(c) for c in range(1, 23)]
@@ -21,13 +23,31 @@ CHROM_ALIASES = {"23": "X", "24": "Y", "25": "X", "XY": "X", "M": "MT", "26": "M
 X_PAR_B37 = [(60001, 2699520), (154931044, 155260560)]
 
 
-# Column names, in order, for each company's file.
+# Column names, in order, for each company's file. Genera uses MyHeritage's, but has no comments.
 FORMATS = {
     "MyHeritage": ["rsid", "chromosome", "position", "result"],
     "23andMe": ["rsid", "chromosome", "position", "genotype"],
     "AncestryDNA": ["rsid", "chromosome", "position", "allele1", "allele2"],
 }
 BUILD_37 = re.compile(r"build\s*=?\s*37|grch37|hg19", re.IGNORECASE)
+OTHER_BUILD = re.compile(r"build\s*=?\s*3[5689]|grch3[68]|hg1[78]|hg38", re.IGNORECASE)
+
+# 10,000 autosomal SNPs that are on both the Illumina GSA and OmniExpress chips, from Illumina's
+# manifests, with their build 37 positions and forward-strand alleles. No A/T or C/G SNPs.
+KNOWN_SNPS = Path(__file__).with_name("known_snps.b37.tsv")
+MIN_KNOWN = 50
+# The usual chips have about 200 SNPs per million bases. Old ones with some 65,000 SNPs have about 20.
+MIN_SNPS_PER_MB = 100
+
+
+def open_raw(path):
+    """Open a text file, compressed with gzip or not."""
+    with open(path, "rb") as fh:
+        start = fh.read(4)
+    if start == b"PK\x03\x04":
+        raise SystemExit("This is a zip file. Unzip it first, and use the file inside.")
+    opener = gzip.open if start[:2] == b"\x1f\x8b" else open
+    return opener(path, "rt", newline="", encoding="utf-8-sig")
 
 
 def split_row(line):
@@ -38,13 +58,13 @@ def split_row(line):
 
 
 def read_raw(path):
-    """Return (company, rows), with rows giving (rsid, chrom, pos, genotype).
+    """Return (company, says_build_37, rows), with rows giving (rsid, chrom, pos, genotype).
 
-    The company is recognised by its column names. The comments at the top of the
-    file must say build 37, because positions in another build would be wrong.
+    The company is recognised by its column names. A file whose comments name another build
+    is refused. Some files, such as Genera's, name none: check_build() then has to decide.
     """
     comments, company, first_row = [], None, None
-    fh = open(path, newline="", encoding="utf-8-sig")
+    fh = open_raw(path)
     for line in fh:
         if not line.strip():
             continue
@@ -59,12 +79,16 @@ def read_raw(path):
         comments.append(line)
     if not company:
         fh.close()
-        raise SystemExit("This does not look like a MyHeritage, 23andMe or AncestryDNA file. "
+        raise SystemExit("This does not look like a MyHeritage, Genera, 23andMe or AncestryDNA file. "
                          f"First line after the comments: {first_row}")
-    if not BUILD_37.search("".join(comments)):
+    says_37 = bool(BUILD_37.search("".join(comments)))
+    if not says_37 and OTHER_BUILD.search("".join(comments)):
         fh.close()
-        raise SystemExit("The comments at the top of the file do not say build 37 (GRCh37). "
-                         "Other builds are not supported.")
+        raise SystemExit("The comments at the top of the file name another build than build 37 "
+                         "(GRCh37). Other builds are not supported.")
+    n_columns = len(columns)
+    if company == "MyHeritage" and "myheritage" not in "".join(comments).lower():
+        company = "Genera"
 
     def rows():
         with fh:
@@ -72,13 +96,13 @@ def read_raw(path):
                 if not line.strip() or line.startswith("#"):
                     continue
                 cells = split_row(line)
-                if len(cells) != len(FORMATS[company]):
+                if len(cells) != n_columns:
                     raise SystemExit(f"Malformed row: {line.strip()[:80]}")
                 rsid, chrom, pos = cells[:3]
                 chrom = chrom.upper().removeprefix("CHR")
                 yield rsid, CHROM_ALIASES.get(chrom, chrom), int(pos), "".join(cells[3:]).upper()
 
-    return company, rows()
+    return company, says_37, rows()
 
 
 def genotype_class(genotype):
@@ -96,6 +120,7 @@ class Liftover:
 
     def __init__(self, path):
         blocks = defaultdict(list)
+        self.sizes = {}  # length of each build 37 chromosome
         with gzip.open(path, "rt") as fh:
             for line in fh:
                 f = line.split()
@@ -103,6 +128,7 @@ class Liftover:
                     continue
                 if f[0] == "chain":
                     src = f[2].removeprefix("chr")
+                    self.sizes[src] = int(f[3])
                     src_pos, dst, dst_size = int(f[5]), f[7], int(f[8])
                     dst_strand, dst_pos = f[9], int(f[10])
                     continue
@@ -129,6 +155,44 @@ class Liftover:
         return dst, out + 1, strand
 
 
+def check_build(rows, says_37, lift):
+    """Compare well-known SNPs in the file with their build 37 positions and alleles.
+
+    Stops if the build or the strand is wrong. Returns the counts for the report.
+    """
+    with open(KNOWN_SNPS) as fh:
+        known = {r["rsid"]: (r["chrom"], int(r["pos"]), set(r["alleles"]))
+                 for r in csv.DictReader(fh, delimiter="\t")}
+    n = Counter(found=0, in_place=0, build_38=0, forward=0, reverse=0)
+    for rsid, chrom, pos, gt in rows:
+        if rsid not in known:
+            continue
+        n["found"] += 1
+        chrom_37, pos_37, alleles = known[rsid]
+        if (chrom, pos) != (chrom_37, pos_37):
+            hit = lift(chrom_37, pos_37)
+            n["build_38"] += hit is not None and hit[:2] == (f"chr{chrom}", pos)
+            continue
+        n["in_place"] += 1
+        if genotype_class(gt) == "called":
+            n["forward"] += set(gt) <= alleles
+            n["reverse"] += {COMPLEMENT[b] for b in gt} <= alleles
+    if n["found"] < MIN_KNOWN:
+        if says_37:
+            return dict(n)
+        raise SystemExit(f"The file does not say which genome build it uses, and only {n['found']} well-known "
+                         "SNPs were found in it, too few to check. If you are sure that it is build 37 "
+                         "(GRCh37), add this line at the top of the file: ##reference=build37")
+    if n["in_place"] < 0.95 * n["found"]:
+        guess = " They fit build 38 (GRCh38)." if n["build_38"] > 0.5 * n["found"] else ""
+        raise SystemExit(f"Only {n['in_place']:,} of {n['found']:,} well-known SNPs are at their build 37 (GRCh37) "
+                         f"positions.{guess} Other builds are not supported.")
+    if n["reverse"] > 0.05 * (n["forward"] + n["reverse"]):
+        raise SystemExit(f"{n['reverse']:,} of {n['forward'] + n['reverse']:,} well-known SNPs have the letters of "
+                         "the reverse strand. Only files on the forward strand are supported.")
+    return dict(n)
+
+
 def in_x_par(pos):
     return any(a <= pos <= b for a, b in X_PAR_B37)
 
@@ -144,7 +208,10 @@ def main():
     excluded = []
     by_position = defaultdict(list)
 
-    company, rows = read_raw(a.raw)
+    company, says_37, rows = read_raw(a.raw)
+    rows = list(rows)
+    lift = Liftover(a.chain)
+    known = check_build(rows, says_37, lift)
     for rsid, chrom, pos, gt in rows:
         counts["rows"] += 1
         kind = genotype_class(gt)
@@ -189,7 +256,6 @@ def main():
             counts["y_mt"] += 1
 
     # Liftover.
-    lift = Liftover(a.chain)
     lifted = defaultdict(list)
     for chrom, pos, rsid, gt in calls:
         if chrom in ("Y", "MT"):
@@ -233,6 +299,14 @@ def main():
     if counts["rows"] != counts["lifted"] + counts["y_mt"] + len(excluded):
         raise SystemExit("Row accounting failed: some rows were lost or counted twice.")
 
+    # Counted over the chromosomes that have SNPs, so that a file with one chromosome is not "sparse".
+    length = sum(lift.sizes[c] for c in {c for c, _ in lifted})
+    per_mb = 1e6 * n / length if length else 0
+    if per_mb < MIN_SNPS_PER_MB:
+        print(f"WARNING: this file has few SNPs: {n:,} usable, or {per_mb:.0f} per million bases, where most "
+              "chips have about 200. Many imputed variants will be wrong or uncertain. Check the accuracy table "
+              "in imputation_report.md before you trust the results.", file=sys.stderr)
+
     called = sum(c["called"] for c in per_chrom.values())
     missing = sum(c["no_call"] for c in per_chrom.values())
     auto_n = sum(per_chrom[c]["called"] + per_chrom[c]["no_call"] for c in AUTOSOMES)
@@ -247,6 +321,8 @@ def main():
         "y_call_rate": y_rate,
         "sex": sex,
         "lift_rate": n / counts["to_lift"] if counts["to_lift"] else None,
+        "snps_per_mb": per_mb,
+        "known_snps": known,
         "excluded": dict(Counter(r[-1] for r in excluded)),
         "per_chrom": {c: dict(v) for c, v in per_chrom.items()},
     }

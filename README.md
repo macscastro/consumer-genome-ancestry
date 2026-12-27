@@ -2,7 +2,7 @@
 
 Compare your consumer DNA file with public genomes from around the world, on your own computer.
 
-It reads a raw file from MyHeritage, 23andMe or AncestryDNA, fills in untyped variants (imputation), then compares you with 1000 Genomes and HGDP people in four ways:
+It reads a raw file from MyHeritage, Genera, 23andMe or AncestryDNA, fills in untyped variants (imputation), then compares you with 1000 Genomes and HGDP people in four ways:
 
 - **PCA:** where you fall among people from around the world
 - **Local and global ancestry:** a painting of your chromosomes, added up into genome-wide proportions
@@ -20,8 +20,9 @@ An optional second command compares your variants with disease and drug database
 ## What you need
 
 - Linux, 7 GB of RAM or more, about 15 GB of free disk, and [conda](https://conda-forge.org/download/)
-- A raw file on build 37 (GRCh37), which is what these three companies provide
-- Time: about 35 GB is downloaded in total, one chromosome at a time. The full run of a MyHeritage file took 10 hours 37 minutes on a laptop with 7 GB of RAM.
+- A raw file on build 37 (GRCh37), which is what these companies provide. The tool checks this with well-known SNPs, and stops if the build or the strand is wrong
+- A file with about 600,000 SNPs. Older files with far fewer, such as Genera's early ones with about 65,000, will run with a warning, but do not rely on their imputed variants. In a test on two chromosomes of a public person, cutting the file to a tenth of its SNPs left few common variants with a confident imputed genotype
+- Time: about 35 GB is downloaded in total, one chromosome at a time (see [Make it faster](#make-it-faster)). The full run of a MyHeritage file took 10 hours 37 minutes on a laptop with 7 GB of RAM.
 
 ## Try it on a public person first
 
@@ -39,7 +40,7 @@ This downloads chromosome 22 of HG00742, a Puerto Rican person from the 1000 Gen
 bash run.sh path/to/your_file.csv
 ```
 
-Unzip the file first. Close your browser and other large programs. If it stops, run the same command again: finished steps are skipped.
+A `.csv.gz` file, such as Genera's, can be used as it is. Unzip a `.zip` first. Close your browser and other large programs. If it stops, run the same command again: finished steps are skipped.
 
 | In `results/` | Contents |
 | --- | --- |
@@ -95,6 +96,20 @@ Similar groups, such as Europe and the Middle East, are hard to tell apart, so e
 
 qpAdm has its own list, `qpadm_sources`, with more groups and several populations in each. It can test for ancestry that the painting cannot show, such as Middle Eastern. After a change, delete `results/qpadm/` and run again.
 
+## Make it faster
+
+**More cores.** It uses 2 by default. To use more, change two things: `beagle_threads` in `config.yaml`, and `CORES` when you start it. For example, with `beagle_threads: 8`:
+
+```bash
+CORES=8 bash run.sh path/to/your_file.csv
+```
+
+More threads need more memory, so raise `beagle_memory` too. With 16 GB of RAM or more, 4 threads, `6g` and a `beagle_window_cm` of 20 work well.
+
+**A slow download.** The 1000 Genomes server can be slow on each connection. `parallel_downloads: 4` in `config.yaml` fetches four chromosomes at the same time, ahead of the imputation. It can then take about 35 GB more disk space, because the files wait there until they are used.
+
+**Damaged downloads.** Every file is checked. If one arrives damaged, only its damaged blocks are downloaded again.
+
 ## If it runs out of memory
 
 `Killed` or `OutOfMemoryError` means RAM, not disk. Lower `beagle_window_cm` in `config.yaml` (minimum 5), or add swap space. Only one chromosome is imputed at a time.
@@ -118,7 +133,7 @@ qpAdm has its own list, `qpadm_sources`, with more groups and several population
 
 ## How it works
 
-1. Clean the file, drop conflicting calls, and lift positions from GRCh37 to GRCh38.
+1. Check the build and the strand with up to 10,000 SNPs that are on common chips, clean the file, drop conflicting calls, and lift positions from GRCh37 to GRCh38.
 2. For each chromosome, phase and impute with Beagle 5.4, using the 1000 Genomes 30x panel (3,202 people). A second run with hidden SNPs measures accuracy.
 3. Add HGDP (929 people), filter and prune SNPs, build the PCA from unrelated reference people, and project you onto it.
 4. Paint your phased chromosomes with FLARE 0.6.1, using the groups in `config.yaml`. FLARE runs twice, and copies that phasing mixed up are exchanged back after each run. FLARE is downloaded as source code and compiled once.
@@ -130,7 +145,7 @@ Settings are in `config.yaml`, steps in `Snakefile` and `annotation.smk`, code i
 
 ## Limits of this version
 
-- The 23andMe and AncestryDNA readers have only been tested on made-up files in those formats.
+- The Genera, 23andMe and AncestryDNA readers have only been tested on made-up files in those formats.
 - The whole tool has been run on one real consumer file, from MyHeritage. Its results matched a separate run of the same methods.
 - qpAdm was tested with 1000 Genomes chip data and HGDP, without the GWD population, and has run on only one real consumer file.
 - The two rows in the painting are not your mother's and father's copies. Phasing sometimes mixes the copies up. The tool exchanges them back where they trade groups at almost the same place, but it can't see mix-ups where both copies have the same group. Don't use the length of the stretches to date when groups mixed.
@@ -138,7 +153,7 @@ Settings are in `config.yaml`, steps in `Snakefile` and `annotation.smk`, code i
 
 ## Data and credits
 
-1000 Genomes 30x panel (Byrska-Bishop et al. 2022), HGDP (Bergström et al. 2020), Beagle (Browning et al. 2018, 2021), FLARE (Browning et al. 2023), genetic maps from SHAPEIT4, qpAdm (Haak et al. 2015) and ADMIXTOOLS (Patterson et al. 2012), PLINK 1.9 and 2, bcftools and Snakemake. For the annotation: GENCODE, ClinVar, the GWAS Catalog, PharmCAT, Haplogrep 3 and Yleaf. Please cite them if you use the results.
+1000 Genomes 30x panel (Byrska-Bishop et al. 2022), HGDP (Bergström et al. 2020), the lists of SNPs on Illumina's GSA and OmniExpress chips, Beagle (Browning et al. 2018, 2021), FLARE (Browning et al. 2023), genetic maps from SHAPEIT4, qpAdm (Haak et al. 2015) and ADMIXTOOLS (Patterson et al. 2012), PLINK 1.9 and 2, bcftools and Snakemake. For the annotation: GENCODE, ClinVar, the GWAS Catalog, PharmCAT, Haplogrep 3 and Yleaf. Please cite them if you use the results.
 
 Claude, an AI model made by Anthropic, helped write this code.
 

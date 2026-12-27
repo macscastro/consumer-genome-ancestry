@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Run everything on one DNA file. Safe to rerun: finished steps are skipped.
-#   bash run.sh path/to/your_file.csv     your own file
+#   bash run.sh path/to/your_file.csv     your own file (.gz is fine)
 #   bash run.sh --example                 a public person, chromosome 22 only
 # Anything after that goes to Snakemake, such as -n for a dry run.
 set -euo pipefail
@@ -23,5 +23,5 @@ for tool in snakemake beagle bcftools plink plink2 qpAdm aria2c javac; do
 done
 # "mtime" stops a changed setting from repeating the downloads. If one chromosome fails,
 # "keep-going" lets the others finish.
-exec snakemake --cores "${CORES:-2}" --resources big_job=1 --keep-going --rerun-incomplete \
+exec snakemake --cores "${CORES:-2}" --resources big_job=1 download=100 --keep-going --rerun-incomplete \
     --rerun-triggers mtime --printshellcmds "$@" "${args[@]}"

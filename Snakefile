@@ -19,6 +19,10 @@ def panel_url(wc):
             f".filtered.SNV_INDEL_SV_phased_panel{v2}.vcf.gz")
 
 
+# With parallel_downloads above 1, the panel files are fetched ahead of the "impute" step.
+AHEAD = config.get("parallel_downloads", 1) > 1 and not config.get("example_person")
+
+
 wildcard_constraints:
     chrom=r"\d+|X",
 
@@ -105,13 +109,35 @@ rule genetic_map:
         """
 
 
-# One rule per chromosome, so the panel files never pile up on disk.
+# Only with parallel_downloads above 1. "threads: 0" lets downloads run beside the imputation.
+if AHEAD:
+
+    rule panel:
+        output:
+            temp(f"{SCRATCH}/ahead/chr{{chrom}}.vcf.gz"),
+        params:
+            url=panel_url,
+            md5=lambda wc: config["kg_md5"][wc.chrom],
+        threads: 0
+        resources:
+            # run.sh allows 100 in all.
+            download=max(1, 100 // config["parallel_downloads"]),
+        shell:
+            # Snakemake deletes the output of a stopped step. The other name lets it resume.
+            """
+            bash scripts/get_panel.sh {params.url:q} {params.md5} {output:q}.part
+            mv {output:q}.part {output:q}
+            """
+
+
+# One rule per chromosome, so the panel files never pile up on disk, unless they are fetched ahead.
 # "big_job" is limited to 1 in run.sh, so that two never share the memory.
 rule impute:
     input:
         lifted=f"{OUT}/clean/sample.b38.tsv.gz",
         stats=f"{OUT}/clean/clean_stats.json",
         gmap="reference/maps/chr{chrom}.b38.gmap.gz",
+        panel=f"{SCRATCH}/ahead/chr{{chrom}}.vcf.gz" if AHEAD else [],
     output:
         bcf=f"{OUT}/imputed/chr{{chrom}}.bcf",
         csi=f"{OUT}/imputed/chr{{chrom}}.bcf.csi",
@@ -126,6 +152,8 @@ rule impute:
         out=OUT,
         url=panel_url,
         md5=lambda wc: config["kg_md5"][wc.chrom],
+        panel=lambda wc: f"{SCRATCH}/ahead/chr{wc.chrom}.vcf.gz" if AHEAD
+            else f"{SCRATCH}/{os.path.basename(panel_url(wc))}",
         scratch=SCRATCH,
         memory=config["beagle_memory"],
         window=config["beagle_window_cm"],
@@ -139,7 +167,7 @@ rule impute:
         """
         bash scripts/impute_chrom.sh chr{wildcards.chrom} {input.lifted} {input.stats} {input.gmap} \
             {params.out:q} {params.scratch:q} {params.url:q} {params.md5} \
-            {params.memory} {params.window} {threads} {params.min_ac} {params.holdout} {params.exclude}
+            {params.memory} {params.window} {threads} {params.min_ac} {params.holdout} {params.exclude} {params.panel:q}
         """
 
 
