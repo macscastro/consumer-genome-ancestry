@@ -122,7 +122,6 @@ More threads need more memory, so raise `beagle_memory` too. With 16 GB of RAM o
 - In a test on 12 simulated people of African, European and Indigenous American ancestry (chromosome 22 only), 98 to 99% of confidently painted stretches were right. The tool left 24% of European, 12% of Indigenous American and 5% of African stretches as uncertain. The true share was inside the reported range, give or take one point, in 30 of 36 cases, so treat the range as a guide and not a guarantee. Real people whose ancestors come from unsampled populations will do worse.
 - Simulated people have few phasing errors, so the repair of mixed-up copies was tested on 8 Puerto Rican and Colombian children whose parents are also in the data (chromosomes 17 and 19 to 22). Places where the copies traded groups within 0.5 Mb fell from 53 to 2 (1 with the true phase), and the shares stayed within 1.5 points of those from the true phase.
 - qpAdm was tested on 60 other simulated people, over the whole genome. A model fitted in 56 of them. The top model had the right groups in 45 of those 56, and the right groups were among the models it could not be told apart from in 55. In 40 of the 56, every share was within 2 points of the truth. The large errors, up to 34 points, came from mixing up similar groups, so look at the lowest and highest share and not only at the top model.
-- North Africa (the Maghreb) is not among the qpAdm sources or the painting groups. A few percent of it can be hidden in the European share, above all in IBS (Spain), because many Iberian people have some North African ancestry. The only North African population in the reference, Mozabite, is a mixture itself, so adding it may not settle the question.
 - A qpAdm model that fits is possible, not proven. If none fits, some of your ancestry is probably not in the reference.
 - In the chromosome 22 test, all 12 planted ROH of 2, 4 and 8 Mb were found.
 - ROH can say something about how your parents are related. Think of them before you share it.
@@ -156,7 +155,7 @@ Settings are in `config.yaml`, steps in `Snakefile` and `annotation.smk`, code i
 
 1000 Genomes 30x panel (Byrska-Bishop et al. 2022), HGDP (Bergström et al. 2020), the lists of SNPs on Illumina's GSA and OmniExpress chips, Beagle (Browning et al. 2018, 2021), FLARE (Browning et al. 2023), genetic maps from SHAPEIT4, qpAdm (Haak et al. 2015) and ADMIXTOOLS (Patterson et al. 2012), PLINK 1.9 and 2, bcftools and Snakemake. For the annotation: GENCODE, ClinVar, the GWAS Catalog, PharmCAT, Haplogrep 3 and Yleaf. Please cite them if you use the results.
 
-Thanks to Gustavo Medina Tavares, who described the Genera format, tested it, and suggested the build check, the repair of damaged downloads, the parallel downloads and the note on North Africa.
+Thanks to Gustavo Medina Tavares, who described the Genera format, tested it, and suggested the build check, the repair of damaged downloads and the parallel downloads.
 
 Claude, an AI model made by Anthropic, helped write this code.
 

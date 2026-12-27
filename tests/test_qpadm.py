@@ -8,7 +8,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 from f4fit import F4, read_bed  # noqa: E402
-from qpadm import candidates, check_populations, choose, group_ranges, parse, north_africa_note  # noqa: E402
+from qpadm import candidates, check_populations, choose, group_ranges, parse  # noqa: E402
 
 
 def write_bed(prefix, genotypes, positions):
@@ -100,13 +100,6 @@ class TestSearch(unittest.TestCase):
         text = ("f4rank: 1 dof:      7 chisq:    12.191 tail:         0.0578466195 dofdiff:  8\n"
                 "best coefficients:     1.044    -0.044 \n      std. errors:     0.050     0.050 \n")
         self.assertEqual(parse(text, 2), (0.0578466195, [1.044, -0.044], [0.05, 0.05]))
-
-
-class TestNorthAfricaNote(unittest.TestCase):
-    def test_note_depends_on_the_sources(self):
-        self.assertIn("share of IBS", north_africa_note({"Europe": ["IBS", "TSI"]}))
-        self.assertNotIn("IBS", north_africa_note({"Europe": ["GBR"]}))
-        self.assertIsNone(north_africa_note({"Europe": ["IBS"], "North Africa": ["Mozabite"]}))
 
 
 if __name__ == "__main__":

@@ -27,7 +27,6 @@ MAX_ROWS = 10
 # 0.0001, is large enough to move the fit when there are several sources.
 SMALL_DIAGPLUS = "1.0e-8"
 TARGET = "YOU"
-NORTH_AFRICA = "Mozabite"  # the only North African population in 1000 Genomes and HGDP
 
 
 def check_populations(sources, right, known):
@@ -56,18 +55,6 @@ def choose_people(wanted, exclude, people, children, available):
     if small:
         raise SystemExit(f"Fewer than {MIN_PEOPLE} people for: {', '.join(small)}")
     return chosen
-
-
-def north_africa_note(sources):
-    """A caveat for the report, or None if a North African population is one of the sources."""
-    populations = {p for group in sources.values() for p in group}
-    if NORTH_AFRICA in populations:
-        return None
-    hidden = " Part of it can be hidden in the share of IBS, because many people in Spain and Portugal have " \
-             "some North African ancestry themselves." if "IBS" in populations else ""
-    return ("North Africa (the Maghreb) is not among the sources, so this report cannot show it." + hidden +
-            f" {NORTH_AFRICA} is the only North African population in the reference data. It is a mixture "
-            "itself, so adding it as a source can give a share too uncertain to settle a few percent.")
 
 
 def candidates(sources):
@@ -272,8 +259,6 @@ def main():
         w("- A source that contributes only 1 or 2% can be missed.")
         w("- The answer depends on `qpadm_sources` and `qpadm_right` in `config.yaml`. An "
           "ancestry that is in neither cannot be found.")
-        if note := north_africa_note(sources):
-            w(f"- {note}")
         w("- Chip SNPs were chosen because they vary in certain populations, which can shift "
           "the results.\n")
         w("## Settings\n\n| Item | Value |\n| --- | --- |")
