@@ -22,7 +22,7 @@ An optional second command compares your variants with disease and drug database
 - Linux, 7 GB of RAM or more, about 15 GB of free disk, and [conda](https://conda-forge.org/download/)
 - A raw file on build 37 (GRCh37), which is what these companies provide. The tool checks this with well-known SNPs, and stops if the build or the strand is wrong
 - A file with about 600,000 SNPs. Older files with far fewer, such as Genera's early ones with about 65,000, will run with a warning, but do not rely on their imputed variants. In a test on two chromosomes of a public person, cutting the file to a tenth of its SNPs left few common variants with a confident imputed genotype
-- Time: about 35 GB is downloaded in total, one chromosome at a time (see [Make it faster](#make-it-faster)). The full run of a MyHeritage file took 10 hours 37 minutes on a laptop with 7 GB of RAM.
+- Time: about 39 GB is downloaded in total, one chromosome at a time (see [Make it faster](#make-it-faster)). The full run of a MyHeritage file took 10 hours 37 minutes on a laptop with 7 GB of RAM.
 
 ## Try it on a public person first
 
