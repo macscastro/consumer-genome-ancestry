@@ -10,7 +10,7 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
-from haplotype_input import genotypes, rates  # noqa: E402
+from haplotype_input import alleles, genotypes, rates  # noqa: E402
 from haplotype_report import closest, fit, load_profiles, shares, spread, your_lengths  # noqa: E402
 
 
@@ -27,6 +27,15 @@ class TestInput(unittest.TestCase):
     def test_genotypes_are_kept_by_position_and_alleles(self):
         g = genotypes("5\tA\tG\t0|1\t1|1\n5\tA\tT\t0|0\t0|1\n")
         self.assertEqual(g[("5", "A", "T")], ["0|0", "0|1"])
+
+    def test_alleles_are_read_in_order(self):
+        two = alleles(["0|1", "1|1", "0|0"], 3)
+        self.assertEqual([chr(c) for c in two.reshape(-1)], list("011100"))
+
+    def test_alleles_refuses_anything_missing_unphased_or_of_the_wrong_length(self):
+        self.assertIsNone(alleles(["0|1", ".|."], 2))
+        self.assertIsNone(alleles(["0|1", "0/1"], 2))
+        self.assertIsNone(alleles(["0|1"], 2))
 
 
 class TestReport(unittest.TestCase):
