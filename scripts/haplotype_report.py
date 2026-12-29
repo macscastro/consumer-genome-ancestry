@@ -1,0 +1,179 @@
+"""Which present-day groups do your haplotypes resemble? SOURCEFIND shares, and the closest group in each region."""
+import argparse
+import csv
+import os
+import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import numpy as np
+
+COMPARE = ("Europe", "Sub-Saharan Africa", "Indigenous Americas")
+
+
+def read_table(path):
+    with open(path) as fh:
+        return list(csv.DictReader(fh, delimiter="\t"))
+
+
+def load_profiles(path):
+    """Mean length copied, as [chromosome, group painted, group copied], with each group's name and region."""
+    z = np.load(path)
+    return [str(c) for c in z["chroms"]], [str(g) for g in z["groups"]], z["lengths"].astype(float)
+
+
+def your_lengths(path, group_of, groups):
+    """Length that you copy from each group on one chromosome, in cM."""
+    head, values = [line.split() for line in Path(path).read_text().splitlines()]
+    total = np.zeros(len(groups))
+    for person, value in zip(head[1:], values[1:]):
+        total[groups.index(group_of[person])] += float(value)
+    return total
+
+
+def shares(rows):
+    return rows / rows.sum(-1, keepdims=True)
+
+
+def fit(target, sources, weight):
+    """Shares of zero or more that bring the sources closest to the target, and the misfit that is left."""
+    x, y = sources * weight, target * weight
+    a, b, s = x @ x.T, x @ y, np.full(len(x), 1 / len(x))
+    for _ in range(3000):
+        before = s.copy()
+        for i in range(len(s)):
+            s[i] = max(0, s[i] + (b[i] - a[i] @ s) / a[i, i])
+        if np.abs(s - before).max() < 1e-7:
+            break
+    return s, ((s @ x - y) ** 2).sum()
+
+
+def closest(profiles, you, groups, region_of, region):
+    """Misfit of each group when it is the only one of its region. The other regions keep all their groups."""
+    weight = 1 / np.sqrt(profiles.mean(0) + 1e-5)
+    others = [i for i, g in enumerate(groups) if region_of[g] != region]
+    members = [i for i, g in enumerate(groups) if region_of[g] == region]
+    return members, np.array([fit(you, profiles[others + [i]], weight)[1] for i in members])
+
+
+def sourcefind(work, groups, profiles, you, length, rscript, script):
+    """Shares estimated by SOURCEFIND, the mean of its samples."""
+    work.mkdir(parents=True, exist_ok=True)
+    with open(work / "vectors", "w") as fh:
+        fh.write("Recipient " + " ".join(groups) + "\n")
+        for name, v in [*zip(groups, profiles), ("YOU", you)]:
+            fh.write(name + " " + " ".join(f"{x * length:.5f}" for x in v) + "\n")
+    (work / "ids").write_text("".join(f"{g} {g} 1\n" for g in [*groups, "YOU"]))
+    (work / "settings").write_text(f"""self.copy.ind: 0
+num.surrogates: 8
+exp.num.surrogates: 3
+input.file.ids: {work}/ids
+input.file.copyvectors: {work}/vectors
+save.file: {work}/unused
+copyvector.popnames: {" ".join(groups)}
+surrogate.popnames: {" ".join(groups)}
+target.popnames: YOU
+num.slots: 100
+num.iterations: 50000
+num.burnin: 10000
+num.thin: 500
+""")
+    result = work / "result"
+    result.unlink(missing_ok=True)
+    r = subprocess.run([rscript, script, "-c", work / "vectors", "-p", work / "settings", "-t", "YOU", "-o", result,
+                        "-i", work / "ids"], capture_output=True, text=True, env=dict(os.environ, OMP_NUM_THREADS="1"))
+    if not result.exists():
+        raise SystemExit("SOURCEFIND failed: " + r.stderr[-500:])
+    lines = [line.split() for line in open(result)]
+    mean = dict(zip(lines[1][2:], np.array([line[2:] for line in lines[2:]], float).mean(0)))
+    return shares(np.array([mean[g] for g in groups]))
+
+
+def spread(left):
+    """Standard error from leaving out one chromosome at a time (jackknife)."""
+    n = len(left)
+    return np.sqrt((n - 1) / n * ((left - left.mean(0)) ** 2).sum(0))
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    for name in ("profiles", "people", "groups", "sourcefind", "scratch", "out"):
+        p.add_argument(f"--{name}", required=True)
+    p.add_argument("--painted", nargs="+", required=True)
+    p.add_argument("--chroms", nargs="+", required=True)
+    p.add_argument("--threads", type=int, default=2)
+    a = p.parse_args()
+
+    chroms, groups, lengths = load_profiles(a.profiles)
+    info = {r["group"]: r for r in read_table(a.groups)}
+    region_of = {g: info[g]["region"] for g in groups}
+    group_of = {r["person"]: r["group"] for r in read_table(a.people)}
+    lengths = lengths[[chroms.index(c) for c in a.chroms]]
+    you = np.array([your_lengths(path, group_of, groups) for path in a.painted])
+    n = len(you)
+    if n < 2:
+        raise SystemExit("At least two chromosomes are needed")
+
+    # All chromosomes first, then without each one.
+    sets = [np.arange(n)] + [np.delete(np.arange(n), i) for i in range(n)]
+    pairs = [(shares(lengths[s].sum(0)), shares(you[s].sum(0))) for s in sets]
+    work = Path(a.scratch) / "sourcefind"
+    with ThreadPoolExecutor(a.threads) as pool:
+        found = np.array(list(pool.map(lambda k: sourcefind(
+            work / str(k), groups, *pairs[k], you.sum(), "Rscript", a.sourcefind), range(len(pairs)))))
+    best, left = found[0], found[1:]
+    fitted = shares(best @ pairs[0][0])
+    misfit = 0.5 * np.abs(fitted - pairs[0][1]).sum()
+
+    def line(s, e):
+        return f"{100 * s:.1f}% | {100 * max(0, s - 1.96 * e):.0f}-{100 * min(1, s + 1.96 * e):.0f}%"
+
+    regions = list(dict.fromkeys(info[g]["region"] for g in info))
+    text = ["# Haplotype sharing with present-day groups", "",
+            "Your chromosomes were compared with 1,598 public people (ChromoPainter), and the result was explained as a "
+            "mixture of present-day groups (SOURCEFIND). These groups stand in for your real ancestors. A population that "
+            "is not in the public data, such as the Portuguese, Angolans or most Indigenous peoples of Brazil, cannot "
+            "appear here: its share goes to similar groups.", ""]
+    if n < 22:
+        text += [f"**Only {n} chromosomes were used, so expect large errors.**", ""]
+    text += ["## By region", "", "| Region | Share | Range |", "|---|---|---|"]
+    for region in regions:
+        i = [k for k, g in enumerate(groups) if region_of[g] == region]
+        text.append(f"| {region} | {line(best[i].sum(), spread(left[:, i].sum(1)))} |")
+    text += ["", "North African or Middle Eastern shares below 2% mean little: Spaniards in the test had 0 to 1.6%.", "",
+             "## Closest group in each region", "",
+             "Here each region may use only one group at a time. The best group has a misfit of 1. A group close to 1 fits "
+             "almost as well. \"Wins\" counts how often a group stays the best when one chromosome is left out.", ""]
+    for region in COMPARE:
+        i = [k for k, g in enumerate(groups) if region_of[g] == region]
+        if best[i].sum() < 0.02:
+            text += [f"**{region}:** less than 2%, too little to compare groups.", ""]
+            continue
+        members, m = closest(*pairs[0], groups, region_of, region)
+        wins = np.bincount([closest(*q, groups, region_of, region)[1].argmin() for q in pairs[1:]], minlength=len(members))
+        text += [f"**{region}**", "", "| Group | Misfit | Wins |", "|---|---|---|"]
+        text += [f"| {info[groups[members[k]]]['name']} | {m[k] / m.min():.2f} | {wins[k]} of {n} |" for k in np.argsort(m)[:4]]
+        text.append("")
+    text += ["A close result does not name a country. For example, 11 of 95 Spaniards were closer to the French than to other "
+             "Spaniards.", "", "## All groups (unstable between similar groups)", "",
+             "| Group | Region | Share | Range |", "|---|---|---|---|"]
+    error = spread(left)
+    for k in np.argsort(-best):
+        if best[k] >= 0.005:
+            text.append(f"| {info[groups[k]]['name']} | {region_of[groups[k]]} | {line(best[k], error[k])} |")
+    text += ["", "Groups below 0.5% are not shown. SOURCEFIND can split one ancestry among similar groups, so use the first "
+             "two sections, and not single rows of this table. The ranges come from leaving out one chromosome at a time. "
+             "They do not include errors from populations that are missing in the public data.", "",
+             f"Distance between your profile and the fitted mixture: {misfit:.3f}. Puerto Ricans and Colombians had "
+             "0.020 to 0.040. A normal value does not show that your real sources are in the data."]
+    out = Path(a.out)
+    out.write_text("\n".join(text) + "\n")
+    with open(out.with_name("shares.tsv"), "w") as fh:
+        fh.write("region\tgroup\tshare\tstandard_error\n")
+        fh.writelines(f"{region_of[g]}\t{g}\t{best[k]:.5f}\t{error[k]:.5f}\n" for k, g in enumerate(groups))
+    print(f"Written: {out}", file=sys.stderr)
+
+
+if __name__ == "__main__":
+    main()

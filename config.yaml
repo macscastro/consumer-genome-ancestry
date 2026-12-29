@@ -58,6 +58,15 @@ qpadm_right: [Mbuti, San, PapuanHighlands, Dai, Sardinian, Druze, Russian, Yakut
 # Models with a p-value below this are rejected.
 qpadm_min_p: 0.05
 
+# ---- Optional: haplotype sharing (run_haplotypes.sh) ----
+# The reference was painted once with these two values, estimated from the reference people. Do not change them.
+chromopainter_switch_rate: 302.1599
+chromopainter_mutation_rate: 0.00031879
+# Your file must have at least this share of the SNPs used for the reference. Lower values were not tested.
+haplotype_min_snps: 0.9
+chromopainter_commit: 8431f656c9074459a6c5c51939b3b269887ace69
+sourcefind_commit: 6a484842267b69b301f9caae5ec410baa7370c65
+
 # ---- Accuracy ----
 # Share of your SNPs hidden in a second run, to measure accuracy on your own data.
 holdout_fraction: 0.05

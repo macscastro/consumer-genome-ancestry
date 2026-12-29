@@ -11,7 +11,7 @@ It reads a raw file from MyHeritage, Genera, 23andMe or AncestryDNA, fills in un
 
 **Nothing is uploaded.** Only public files are downloaded.
 
-An optional second command compares your variants with disease and drug databases and writes a PDF.
+Two optional commands run after it. [Haplotype sharing](#haplotype-sharing-with-present-day-groups) compares your ancestry in more detail, with 35 present-day groups. The health report compares your variants with disease and drug databases and writes a PDF.
 
 > **⚠️ The optional health report contains very sensitive information.** It can show signs of a higher risk of cancer, heart disease, Alzheimer's and other serious diseases, for you and for your relatives. `run.sh` does not make it. Read [Health report](#health-report-very-sensitive-information) before you run `run_annotation.sh`.
 
@@ -88,6 +88,38 @@ Checks on public genomes: five disease variants planted in one person were all f
 
 The list of genes for the last chapter is `sensitive_genes` in `config.yaml`.
 
+## Haplotype sharing with present-day groups
+
+The other analyses use broad groups, such as Europe. This one asks which present-day populations inside each region your DNA resembles most. It compares haplotypes, which are combinations of neighboring variants inherited together, and they hold more detail than single variants. ChromoPainter describes each stretch of your chromosomes as a copy of the most similar stretch among 1,598 public people from 72 populations, joined into 35 groups. SOURCEFIND then looks for the mixture of groups that copies in the same way as you.
+
+Run it after `run.sh` has finished:
+
+```bash
+conda env create -f environment_haplotypes.yml
+conda activate consumer-genome-haplotypes
+bash run_haplotypes.sh
+```
+
+It uses the public genomes that `run.sh` has already prepared, so it only downloads two small programs. It needs no more memory than `run.sh`. Expect several hours, most of them spent filling gaps in the public genomes, so let it run overnight. If it stops, run the same command again. There is no `--example`, because one chromosome is not enough.
+
+| In `results/haplotypes/` | Contents |
+| --- | --- |
+| `haplotype_report.md` | Shares by region, the closest group in each region, and all groups |
+| `shares.tsv` | The share of each group, with its standard error |
+| `painted/chr*.txt` | How much you copy from each public person, in cM |
+| `snps.txt` | How many SNPs of the painted reference your file has |
+
+**Which files work.** Painting the public people against each other took days of computing, so it was done once, and `haplotypes/` holds the average result of each group. It has no genotypes. That work used the 554,760 SNPs of a MyHeritage file (Illumina GSA chip) that are also in 1000 Genomes and HGDP. Your file must have at least 90% of them, and the command stops if it does not. Files from other chips, such as AncestryDNA's, will probably be refused. They would need their own painted reference.
+
+**How to read it.**
+
+- The groups are present-day people who stand in for your real ancestors. A close group is not a place where your ancestors lived.
+- Some populations are missing from the public data. There are no Portuguese, no Angolans or Congolese, and no Indigenous peoples of eastern Brazil. Their share goes to similar groups, and nothing in the report can warn you about it. In a test, we removed the Spanish group and made up people with Spanish ancestry. That ancestry was then given to French (48%), Tuscan (16%), Basque (10%) and other groups.
+- Trust the regions most, then the closest group in each region. The table of all groups is unstable between neighbors such as Spain and France. In 11 of 95 Spaniards, the French were closer than the other Spaniards.
+- We tested the method on 159 public people who were left out of the reference. The group with the largest share was the right one in 151 of them. In 40 simulated people with African, European and Indigenous American ancestry, the shares of the three regions were wrong by less than half a point on average, and the closest group was always right. Those people had perfect phasing, and their ancestors came from the reference populations. Real people will do worse.
+
+ChromoPainter and SOURCEFIND are free for non-commercial use only (CC BY-NC-ND 4.0). They are not part of this repository. The command downloads them from their authors and does not change them.
+
 ## Choose the ancestry groups
 
 By default your chromosomes are painted with three groups: Africa, Europe and Indigenous Americas. That suits many people from Latin America. If your family history is different, edit `ancestry_groups` in `config.yaml`, delete `results/local_ancestry/`, and run again. Ancestry from outside your groups is not reported as missing. It is forced into the nearest group.
@@ -141,19 +173,22 @@ More threads need more memory, so raise `beagle_memory` too. With 16 GB of RAM o
 6. Find ROH of 1.5 Mb or more with PLINK 1.9, in you and in every reference person.
 7. Only if you run `run_annotation.sh`: find gene effects with bcftools csq (GENCODE 39), and match your variants to ClinVar, the GWAS Catalog and PharmCAT. Imputed variants are used only above 5% frequency and with a probability of 0.95 or more. The lines come from Haplogrep 3 and Yleaf.
 
-Settings are in `config.yaml`, steps in `Snakefile` and `annotation.smk`, code in `scripts/`. Fast tests: `python -m unittest discover tests`.
+8. Only if you run `run_haplotypes.sh`: fill the missing HGDP genotypes with Beagle, paint your two copies with ChromoPainter, using parameters estimated from the reference people, and add up the copied length by group. SOURCEFIND estimates the shares, and leaving out one chromosome at a time gives their ranges. The closest group in each region comes from a separate least-squares fit in `scripts/haplotype_report.py`.
+
+Settings are in `config.yaml`, steps in `Snakefile`, `annotation.smk` and `haplotypes.smk`, code in `scripts/`. Fast tests: `python -m unittest discover tests`.
 
 ## Limits of this version
 
 - The 23andMe and AncestryDNA readers have only been tested on made-up files in those formats. The Genera reader has read one real Genera file correctly.
 - The whole tool has been run on two real consumer files. One was from MyHeritage, and its results matched a separate run of the same methods. The other was Gustavo Medina Tavares's file from Genera, run with the first version of the tool after adding the build to the top of the file.
 - qpAdm was tested with 1000 Genomes chip data and HGDP, without the GWD population, and has run on only two real consumer files.
+- The haplotype command has been run from start to end on two chromosomes of a public person. The same method has been run on one real MyHeritage file, with separate scripts. No other company's file has been tried.
 - The two rows in the painting are not your mother's and father's copies. Phasing sometimes mixes the copies up. The tool exchanges them back where they trade groups at almost the same place, but it can't see mix-ups where both copies have the same group. Don't use the length of the stretches to date when groups mixed.
 - The shared ends of the X chromosome are not imputed.
 
 ## Data and credits
 
-1000 Genomes 30x panel (Byrska-Bishop et al. 2022), HGDP (Bergström et al. 2020), the lists of SNPs on Illumina's GSA and OmniExpress chips, Beagle (Browning et al. 2018, 2021), FLARE (Browning et al. 2023), genetic maps from SHAPEIT4, qpAdm (Haak et al. 2015) and ADMIXTOOLS (Patterson et al. 2012), PLINK 1.9 and 2, bcftools and Snakemake. For the annotation: GENCODE, ClinVar, the GWAS Catalog, PharmCAT, Haplogrep 3 and Yleaf. Please cite them if you use the results.
+1000 Genomes 30x panel (Byrska-Bishop et al. 2022), HGDP (Bergström et al. 2020), the lists of SNPs on Illumina's GSA and OmniExpress chips, Beagle (Browning et al. 2018, 2021), FLARE (Browning et al. 2023), genetic maps from SHAPEIT4, qpAdm (Haak et al. 2015) and ADMIXTOOLS (Patterson et al. 2012), PLINK 1.9 and 2, bcftools and Snakemake. For the annotation: GENCODE, ClinVar, the GWAS Catalog, PharmCAT, Haplogrep 3 and Yleaf. For the haplotype sharing: ChromoPainter (Lawson et al. 2012) and SOURCEFIND (Chacón-Duque et al. 2018). Please cite them if you use the results.
 
 Thanks to Gustavo Medina Tavares, who described the Genera format, tested it, and suggested the build check, the repair of damaged downloads and the parallel downloads.
 
