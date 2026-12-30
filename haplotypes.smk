@@ -17,9 +17,13 @@ wildcard_constraints:
     chrom=r"\d+",
 
 
+# run_haplotypes.sh --clusters also compares you with the clusters fineSTRUCTURE found in the same people.
+CLUSTERS = str(config.get("clusters", "")).lower() in ("1", "true", "yes")
+
+
 rule all:
     input:
-        f"{OUT}/haplotype_report.md",
+        [f"{OUT}/haplotype_report.md"] + ([f"{OUT}/haplotype_clusters_report.md"] if CLUSTERS else []),
 
 
 # Both programs may be used but not changed or sold (CC BY-NC-ND), so they are downloaded and not included here.
@@ -116,4 +120,27 @@ rule report:
         python scripts/haplotype_report.py --profiles {input.profiles} --people {input.people} --groups {input.groups} \
             --sourcefind {input.sourcefind} --scratch {params.scratch:q} --out {output} --threads {threads} \
             --painted {input.painted} --chroms {params.chroms}
+        """
+
+
+# The same painting, read against the clusters fineSTRUCTURE found among the reference people instead of
+# against their population labels. Nothing is painted again: the lengths are added up by cluster.
+rule cluster_report:
+    input:
+        painted=expand(f"{OUT}/painted/chr{{chrom}}.txt", chrom=AUTOSOMES),
+        sourcefind=f"{TOOLS}/sourcefindv2.R",
+        profiles="haplotypes/clusters/profiles.npz",
+        people="haplotypes/clusters/people.tsv",
+        groups="haplotypes/clusters/groups.tsv",
+    output:
+        f"{OUT}/haplotype_clusters_report.md",
+    params:
+        scratch=SCRATCH,
+        chroms=" ".join(AUTOSOMES),
+    threads: 2
+    shell:
+        """
+        python scripts/haplotype_report.py --profiles {input.profiles} --people {input.people} --groups {input.groups} \
+            --sourcefind {input.sourcefind} --scratch {params.scratch:q}/clusters --out {output} --threads {threads} \
+            --painted {input.painted} --chroms {params.chroms} --kind cluster
         """

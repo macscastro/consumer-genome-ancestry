@@ -109,6 +109,8 @@ It uses the public genomes that `run.sh` has already prepared, so it only downlo
 | `painted/chr*.txt` | How much you copy from each public person, in cM |
 | `snps.txt` | How many SNPs of the painted reference your file has |
 
+**Groups found in the data instead of population labels.** `bash run_haplotypes.sh --clusters` writes a second report, `haplotype_clusters_report.md`, beside the first. It uses the same painting, so it adds only a few minutes. The 1,598 public people were clustered by fineSTRUCTURE from their copying patterns alone, with no population labels; that gives 164 clusters, which are what the second report compares you with. Clusters follow the populations closely but split some of them, so the report is finer and noisier: read its regional shares, and treat a single cluster's share with care. The 35 clusters that hold one person can be copied from but cannot be sources of the mixture.
+
 **Which files work.** Painting the public people against each other took days of computing, so it was done once, and `haplotypes/` holds the average result of each group. It has no genotypes. That work used the 554,760 SNPs of a MyHeritage file (Illumina GSA chip) that are also in 1000 Genomes and HGDP. Your file must have at least 90% of them, and the command stops if it does not. Files from other chips, such as AncestryDNA's, will probably be refused. They would need their own painted reference.
 
 **How to read it.**
@@ -173,7 +175,7 @@ More threads need more memory, so raise `beagle_memory` too. With 16 GB of RAM o
 6. Find ROH of 1.5 Mb or more with PLINK 1.9, in you and in every reference person.
 7. Only if you run `run_annotation.sh`: find gene effects with bcftools csq (GENCODE 39), and match your variants to ClinVar, the GWAS Catalog and PharmCAT. Imputed variants are used only above 5% frequency and with a probability of 0.95 or more. The lines come from Haplogrep 3 and Yleaf.
 
-8. Only if you run `run_haplotypes.sh`: fill the missing HGDP genotypes with Beagle, paint your two copies with ChromoPainter, using parameters estimated from the reference people, and add up the copied length by group. SOURCEFIND estimates the shares, and leaving out one chromosome at a time gives their ranges. The closest group in each region comes from a separate least-squares fit in `scripts/haplotype_report.py`.
+8. Only if you run `run_haplotypes.sh`: fill the missing HGDP genotypes with Beagle, paint your two copies with ChromoPainter, using parameters estimated from the reference people, and add up the copied length by group. SOURCEFIND estimates the shares, and leaving out one chromosome at a time gives their ranges. The closest group in each region comes from a separate least-squares fit in `scripts/haplotype_report.py`. With `--clusters`, the same painting is added up over the fineSTRUCTURE clusters in `haplotypes/clusters/` instead of the 35 groups, and the report is written again from those.
 
 Settings are in `config.yaml`, steps in `Snakefile`, `annotation.smk` and `haplotypes.smk`, code in `scripts/`. Fast tests: `python -m unittest discover tests`.
 
@@ -188,7 +190,7 @@ Settings are in `config.yaml`, steps in `Snakefile`, `annotation.smk` and `haplo
 
 ## Data and credits
 
-1000 Genomes 30x panel (Byrska-Bishop et al. 2022), HGDP (Bergström et al. 2020), the lists of SNPs on Illumina's GSA and OmniExpress chips, Beagle (Browning et al. 2018, 2021), FLARE (Browning et al. 2023), genetic maps from SHAPEIT4, qpAdm (Haak et al. 2015) and ADMIXTOOLS (Patterson et al. 2012), PLINK 1.9 and 2, bcftools and Snakemake. For the annotation: GENCODE, ClinVar, the GWAS Catalog, PharmCAT, Haplogrep 3 and Yleaf. For the haplotype sharing: ChromoPainter (Lawson et al. 2012) and SOURCEFIND (Chacón-Duque et al. 2018). Please cite them if you use the results.
+1000 Genomes 30x panel (Byrska-Bishop et al. 2022), HGDP (Bergström et al. 2020), the lists of SNPs on Illumina's GSA and OmniExpress chips, Beagle (Browning et al. 2018, 2021), FLARE (Browning et al. 2023), genetic maps from SHAPEIT4, qpAdm (Haak et al. 2015) and ADMIXTOOLS (Patterson et al. 2012), PLINK 1.9 and 2, bcftools and Snakemake. For the annotation: GENCODE, ClinVar, the GWAS Catalog, PharmCAT, Haplogrep 3 and Yleaf. For the haplotype sharing: ChromoPainter and fineSTRUCTURE (Lawson et al. 2012) and SOURCEFIND (Chacón-Duque et al. 2018). Please cite them if you use the results.
 
 Thanks to Gustavo Medina Tavares, who described the Genera format, tested it, and suggested the build check, the repair of damaged downloads and the parallel downloads.
 
