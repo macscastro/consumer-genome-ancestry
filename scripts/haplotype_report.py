@@ -2,6 +2,7 @@
 import argparse
 import csv
 import os
+import re
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -100,6 +101,28 @@ def spread(left):
     return np.sqrt((n - 1) / n * ((left - left.mean(0)) ** 2).sum(0))
 
 
+# Below this share of the painted SNPs, the imputed genotypes carry the painting, and the test on
+# masked public people showed shares moving by several points. See README.md.
+ENOUGH = 0.9
+
+
+def sparse_warning(path):
+    """The warning to put in the report when the chip covers too few of the painted SNPs."""
+    if not path:
+        return []
+    found = re.search(r"([\d,]+) of the ([\d,]+) SNPs", Path(path).read_text())
+    if not found:
+        return []
+    k, n = (int(x.replace(",", "")) for x in found.groups())
+    if k >= ENOUGH * n:
+        return []
+    return [f"**Your file carries only {100 * k / n:.0f}% of the {n:,} SNPs the reference was painted with, so almost "
+            "all of the painting rests on imputed genotypes. In a test where public genomes were cut down to an "
+            "older chip and imputed back, regional shares moved by up to 11 points, European genomes picked up a "
+            "few per cent of invented African and Asian ancestry, and the closest European group changed for most "
+            "people. Read everything below as a rough guide only.**", ""]
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     for name in ("profiles", "people", "groups", "sourcefind", "scratch", "out"):
@@ -110,6 +133,7 @@ def main():
     p.add_argument("--rscript", default="Rscript", help="the R interpreter to run SOURCEFIND with")
     p.add_argument("--kind", choices=("group", "cluster"), default="group",
                    help="what the rows stand for: named populations, or clusters found by fineSTRUCTURE")
+    p.add_argument("--snps", help="the file written by the SNP check, to warn when the chip covers too few of them")
     a = p.parse_args()
 
     chroms, groups, lengths = load_profiles(a.profiles)
@@ -159,6 +183,7 @@ def main():
                 "of Brazil, cannot appear here: its share goes to similar groups.", ""]
     if n < 22:
         text += [f"**Only {n} chromosomes were used, so expect large errors.**", ""]
+    text += sparse_warning(a.snps)
     text += ["## By region", "", "| Region | Share | Range |", "|---|---|---|"]
     for region in regions:
         i = [k for k, g in enumerate(sources) if region_of[g] == region]

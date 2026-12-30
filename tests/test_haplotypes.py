@@ -12,7 +12,8 @@ import numpy as np
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 from haplotype_input import alleles, genotypes, rates  # noqa: E402
-from haplotype_report import closest, fit, load_profiles, shares, spread, your_lengths  # noqa: E402
+from haplotype_report import (  # noqa: E402
+    closest, fit, load_profiles, shares, sparse_warning, spread, your_lengths)
 
 
 def table(name, folder="haplotypes"):
@@ -188,6 +189,11 @@ class TestWholeReport(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         return out.read_text()
 
+    def test_a_sparse_chip_puts_the_warning_in_the_report(self):
+        snps = self.dir / "snps.txt"
+        snps.write_text("131545 of the 554760 SNPs of the painted reference are in your file (23.7%)\n")
+        self.assertIn("rough guide only", self.run_report("--snps", str(snps)))
+
     def test_a_cluster_of_one_is_copied_from_but_is_no_source(self):
         text = self.run_report("--kind", "cluster")
         self.assertIn("clusters", text)
@@ -206,3 +212,29 @@ class TestWholeReport(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestSparseWarning(unittest.TestCase):
+    """The report warns when the chip carries few of the painted SNPs, and not when it carries nearly all."""
+
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp())
+
+    def snps(self, k, n):
+        path = self.dir / "snps.txt"
+        path.write_text(f"{k} of the {n} SNPs of the painted reference are in your file ({100 * k / n:.1f}%)\n")
+        return str(path)
+
+    def test_a_quarter_of_the_snps_warns(self):
+        text = "\n".join(sparse_warning(self.snps(131545, 554760)))
+        self.assertIn("24%", text)
+        self.assertIn("imputed genotypes", text)
+
+    def test_a_full_chip_does_not_warn(self):
+        self.assertEqual(sparse_warning(self.snps(554760, 554760)), [])
+        self.assertEqual(sparse_warning(self.snps(520000, 554760)), [])
+
+    def test_no_file_and_no_count_are_quiet(self):
+        self.assertEqual(sparse_warning(None), [])
+        (self.dir / "empty.txt").write_text("nothing here\n")
+        self.assertEqual(sparse_warning(str(self.dir / "empty.txt")), [])

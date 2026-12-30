@@ -69,7 +69,11 @@ rule check_snps:
                 if (k < least * n) exit 1
             }}' {output}.yours - > {output}.part || {{
                 cat {output}.part >&2
-                echo "That is too few: your chip is too different from the one used for the reference. See README.md." >&2
+                echo "That is too few. Your chip types a different set of SNPs from the one the reference was" >&2
+                echo "painted with, so the painting would rest almost entirely on imputed genotypes, which moves" >&2
+                echo "the shares by several points. Files from Illumina GSA chips (MyHeritage, Genera, 23andMe v5)" >&2
+                echo "carry nearly all of them. To run anyway and get a report marked as rough, add --sparse." >&2
+                echo "See README.md." >&2
                 rm {output}.yours; exit 1; }}
         rm {output}.yours
         mv {output}.part {output}
@@ -106,6 +110,7 @@ rule report:
     input:
         painted=expand(f"{OUT}/painted/chr{{chrom}}.txt", chrom=AUTOSOMES),
         sourcefind=f"{TOOLS}/sourcefindv2.R",
+        snps=f"{OUT}/snps.txt",
         profiles="haplotypes/profiles.npz",
         people="haplotypes/people.tsv",
         groups="haplotypes/groups.tsv",
@@ -119,7 +124,7 @@ rule report:
         """
         python scripts/haplotype_report.py --profiles {input.profiles} --people {input.people} --groups {input.groups} \
             --sourcefind {input.sourcefind} --scratch {params.scratch:q} --out {output} --threads {threads} \
-            --painted {input.painted} --chroms {params.chroms}
+            --painted {input.painted} --chroms {params.chroms} --snps {input.snps}
         """
 
 
@@ -129,6 +134,7 @@ rule cluster_report:
     input:
         painted=expand(f"{OUT}/painted/chr{{chrom}}.txt", chrom=AUTOSOMES),
         sourcefind=f"{TOOLS}/sourcefindv2.R",
+        snps=f"{OUT}/snps.txt",
         profiles="haplotypes/clusters/profiles.npz",
         people="haplotypes/clusters/people.tsv",
         groups="haplotypes/clusters/groups.tsv",
@@ -142,5 +148,5 @@ rule cluster_report:
         """
         python scripts/haplotype_report.py --profiles {input.profiles} --people {input.people} --groups {input.groups} \
             --sourcefind {input.sourcefind} --scratch {params.scratch:q}/clusters --out {output} --threads {threads} \
-            --painted {input.painted} --chroms {params.chroms} --kind cluster
+            --painted {input.painted} --chroms {params.chroms} --snps {input.snps} --kind cluster
         """
