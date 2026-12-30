@@ -117,6 +117,8 @@ A sparse file is not simply noisier. The main pipeline fills in what your chip d
 
 That is why the older chips have painted references of their own, in `haplotypes/chips/`. Painting a sparse genome against a reference painted at the same density keeps the answer: in a test where 664 of the reference people were painted again with only each chip's SNPs, the closest group in each region stayed the same for 270 of 275 Europeans, 179 of 179 Africans and 50 of 50 Indigenous Americans, and the regional shares moved by 0.3 points instead of 3.1. What breaks the result is not the thin chip but filling its gaps against a denser reference.
 
+The tables for the older chips are `haplotypes/chips/23andme_v4/` (131,545 SNPs) and `haplotypes/chips/ancestrydna_v2/` (182,654 SNPs). Checked on the 504 reference people of that test, each table finds the right closest group as often as the full-density one does: in Europe 246 and 244 of 275 against 243, in Africa 170 of 179 for all three, and in the Indigenous Americas 49 of 50 for all three. `scripts/haplotype_tables.py` is what turns a painting of the reference people into such a table.
+
 `run_haplotypes.sh` works out which table your file fits and says which one it uses; the default table, with the most SNPs, is used whenever your file carries 90% of it. `bash run_haplotypes.sh --sparse` runs anyway when no table fits, and marks the report as rough.
 
 **How to read it.**
