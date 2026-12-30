@@ -238,3 +238,45 @@ class TestSparseWarning(unittest.TestCase):
         self.assertEqual(sparse_warning(None), [])
         (self.dir / "empty.txt").write_text("nothing here\n")
         self.assertEqual(sparse_warning(str(self.dir / "empty.txt")), [])
+
+
+class TestChoosingTheTable(unittest.TestCase):
+    """Which painted reference fits a file: the default one, or a table made for an older chip."""
+
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp())
+        (self.dir / "chips" / "old").mkdir(parents=True)
+        self.rows = [f"chr{c}\t{i}\tA\tG\n" for c in (1, 2) for i in range(500)]
+        self.write(self.dir / "snps.b38.tsv.gz", self.rows)
+        self.write(self.dir / "chips" / "old" / "snps.b38.tsv.gz", self.rows[:200])
+
+    def write(self, path, rows):
+        with gzip.open(path, "wt") as fh:
+            fh.writelines(rows)
+
+    def choose(self, typed, *extra):
+        (self.dir / "typed.tsv").write_text("".join(typed))
+        done = subprocess.run([sys.executable, str(ROOT / "scripts" / "haplotype_table.py"),
+                               "--typed", str(self.dir / "typed.tsv"), "--tables", str(self.dir),
+                               "--report", str(self.dir / "report.txt"), *extra], capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return done.stdout.strip()
+
+    def test_a_full_file_keeps_the_default_table(self):
+        self.assertEqual(self.choose(self.rows[:950]), "")
+
+    def test_an_older_chip_gets_its_own_table(self):
+        self.assertEqual(self.choose(self.rows[:195]), "old")
+
+    def test_the_report_gives_both_tables(self):
+        self.choose(self.rows[:195])
+        report = {line.split("\t")[0]: line.split("\t")[3].strip() for line in open(self.dir / "report.txt")}
+        self.assertEqual(report["old"], "97.5%")
+        # Only chromosome 1 is in the file, so only its 500 SNPs of the default table are counted.
+        self.assertEqual(report["default"], "39.0%")
+
+    def test_a_file_that_fits_nothing_still_names_the_closest(self):
+        self.assertEqual(self.choose(self.rows[:100]), "old")
+
+    def test_only_the_chromosomes_of_the_file_are_counted(self):
+        self.assertEqual(self.choose([r for r in self.rows if r.startswith("chr1\t")][:480]), "")

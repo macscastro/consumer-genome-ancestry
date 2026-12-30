@@ -115,7 +115,9 @@ It uses the public genomes that `run.sh` has already prepared, so it only downlo
 
 A sparse file is not simply noisier. The main pipeline fills in what your chip did not read, so everything missing is Beagle's reconstruction from the same public people who are also the painting donors. To see what that does, 40 public genomes were cut down to the 23andMe v4 and AncestryDNA v2 marker sets, imputed back and painted again. Their regional shares moved by 3 points on average and by up to 11 points in one person; European genomes gained up to 7.5% invented Asian and 3.7% African ancestry; and the closest European group changed for most of the Spaniards. Shares within a region moved much more than the regional totals. Rephasing the same genomes without cutting them moved the shares by 0.6 points, so this is the chip and not the method.
 
-`bash run_haplotypes.sh --sparse` runs anyway on such a file and marks the report as rough. Proper support for an older chip would need the reference painted again at that chip's own SNPs.
+That is why the older chips have painted references of their own, in `haplotypes/chips/`. Painting a sparse genome against a reference painted at the same density keeps the answer: in a test where 664 of the reference people were painted again with only each chip's SNPs, the closest group in each region stayed the same for 270 of 275 Europeans, 179 of 179 Africans and 50 of 50 Indigenous Americans, and the regional shares moved by 0.3 points instead of 3.1. What breaks the result is not the thin chip but filling its gaps against a denser reference.
+
+`run_haplotypes.sh` works out which table your file fits and says which one it uses; the default table, with the most SNPs, is used whenever your file carries 90% of it. `bash run_haplotypes.sh --sparse` runs anyway when no table fits, and marks the report as rough.
 
 **How to read it.**
 

@@ -3,6 +3,7 @@
 Run it with run_haplotypes.sh, after run.sh has finished.
 """
 import os
+from pathlib import Path
 
 configfile: "config.yaml"
 
@@ -19,6 +20,21 @@ wildcard_constraints:
 
 # run_haplotypes.sh --clusters also compares you with the clusters fineSTRUCTURE found in the same people.
 CLUSTERS = str(config.get("clusters", "")).lower() in ("1", "true", "yes")
+
+# The reference was painted once per chip family, because a file can only be painted against a
+# reference painted with the SNPs the file itself carries. run_haplotypes.sh chooses the table that
+# fits your file and passes its name here; without a name the default (Illumina GSA) table is used.
+TABLE = str(config.get("table", "")).strip()
+DATA = f"haplotypes/chips/{TABLE}" if TABLE else "haplotypes"
+
+
+def painting_parameters():
+    """ChromoPainter's two parameters, which were estimated on the people of this table."""
+    path = Path(DATA) / "parameters.txt"
+    if path.exists():
+        words = path.read_text().split()
+        return words[words.index("-n") + 1], words[words.index("-M") + 1]
+    return config["chromopainter_switch_rate"], config["chromopainter_mutation_rate"]
 
 
 rule all:
@@ -47,11 +63,24 @@ rule programs:
         """
 
 
-# The reference was painted once, with one set of SNPs. Your file must have nearly all of them.
-rule check_snps:
+# The SNPs your own file types, which decide which painted reference can be used.
+rule typed_sites:
     input:
         kg=expand(f"{RESULTS}/kg_sites/chr{{chrom}}.bcf", chrom=AUTOSOMES),
-        snps="haplotypes/snps.b38.tsv.gz",
+    output:
+        f"{OUT}/typed.tsv",
+    shell:
+        """
+        for f in {input.kg}; do bcftools query -f '%CHROM\\t%POS\\t%REF\\t%ALT\\n' "$f"; done > {output}.part
+        mv {output}.part {output}
+        """
+
+
+# Your file must have nearly all of the SNPs the chosen reference was painted with.
+rule check_snps:
+    input:
+        yours=f"{OUT}/typed.tsv",
+        snps=f"{DATA}/snps.b38.tsv.gz",
     output:
         f"{OUT}/snps.txt",
     params:
@@ -59,7 +88,6 @@ rule check_snps:
         least=config["haplotype_min_snps"],
     shell:
         """
-        for f in {input.kg}; do bcftools query -f '%CHROM\\t%POS\\t%REF\\t%ALT\\n' "$f"; done > {output}.yours
         gzip -dc {input.snps} | awk -v chroms="{params.chroms}" -v least={params.least} '
             BEGIN {{split(chroms, c, " "); for (i in c) use[c[i]] = 1}}
             NR == FNR {{have[$0] = 1; next}}
@@ -67,15 +95,15 @@ rule check_snps:
             END {{
                 printf "%d of the %d SNPs of the painted reference are in your file (%.1f%%)\\n", k, n, 100 * k / n
                 if (k < least * n) exit 1
-            }}' {output}.yours - > {output}.part || {{
+            }}' {input.yours} - > {output}.part || {{
                 cat {output}.part >&2
                 echo "That is too few. Your chip types a different set of SNPs from the one the reference was" >&2
                 echo "painted with, so the painting would rest almost entirely on imputed genotypes, which moves" >&2
                 echo "the shares by several points. Files from Illumina GSA chips (MyHeritage, Genera, 23andMe v5)" >&2
-                echo "carry nearly all of them. To run anyway and get a report marked as rough, add --sparse." >&2
+                echo "carry nearly all of them, and so do the tables in haplotypes/chips/ for older chips." >&2
+                echo "To run anyway and get a report marked as rough, add --sparse." >&2
                 echo "See README.md." >&2
-                rm {output}.yours; exit 1; }}
-        rm {output}.yours
+                exit 1; }}
         mv {output}.part {output}
         """
 
@@ -93,8 +121,9 @@ rule paint:
     params:
         scratch=SCRATCH,
         memory=config["beagle_memory"],
-        switch_rate=config["chromopainter_switch_rate"],
-        mutation_rate=config["chromopainter_mutation_rate"],
+        switch_rate=painting_parameters()[0],
+        mutation_rate=painting_parameters()[1],
+        data=DATA,
     threads: config["beagle_threads"]
     resources:
         big_job=1,
@@ -102,7 +131,7 @@ rule paint:
         """
         bash scripts/haplotype_chrom.sh chr{wildcards.chrom} {input.kg} {input.hgdp} {input.you} {input.gmap} \
             {input.painter} {output} {params.scratch:q} {params.memory} {threads} \
-            {params.switch_rate} {params.mutation_rate}
+            {params.switch_rate} {params.mutation_rate} {params.data}
         """
 
 
@@ -111,9 +140,9 @@ rule report:
         painted=expand(f"{OUT}/painted/chr{{chrom}}.txt", chrom=AUTOSOMES),
         sourcefind=f"{TOOLS}/sourcefindv2.R",
         snps=f"{OUT}/snps.txt",
-        profiles="haplotypes/profiles.npz",
-        people="haplotypes/people.tsv",
-        groups="haplotypes/groups.tsv",
+        profiles=f"{DATA}/profiles.npz",
+        people=f"{DATA}/people.tsv",
+        groups=f"{DATA}/groups.tsv",
     output:
         f"{OUT}/haplotype_report.md",
     params:
@@ -135,9 +164,9 @@ rule cluster_report:
         painted=expand(f"{OUT}/painted/chr{{chrom}}.txt", chrom=AUTOSOMES),
         sourcefind=f"{TOOLS}/sourcefindv2.R",
         snps=f"{OUT}/snps.txt",
-        profiles="haplotypes/clusters/profiles.npz",
-        people="haplotypes/clusters/people.tsv",
-        groups="haplotypes/clusters/groups.tsv",
+        profiles=f"{DATA}/clusters/profiles.npz",
+        people=f"{DATA}/clusters/people.tsv",
+        groups=f"{DATA}/clusters/groups.tsv",
     output:
         f"{OUT}/haplotype_clusters_report.md",
     params:

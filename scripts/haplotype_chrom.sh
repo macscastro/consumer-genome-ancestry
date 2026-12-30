@@ -5,9 +5,9 @@ set -euo pipefail
 
 chrom=$1; kg=$2; hgdp=$3; you=$4; gmap=$5; painter=$6; out=$7; scratch=$8
 memory=$9; threads=${10}; switch_rate=${11}; mutation_rate=${12}
-
+# Which painted reference to use: haplotypes/ for Illumina GSA files, haplotypes/chips/<chip> for others.
 here=$(dirname "${BASH_SOURCE[0]}")
-data="$here/../haplotypes"
+data="$here/../${13:-haplotypes}"
 work="$scratch/haplotypes_$chrom"
 rm -rf "$work"; mkdir -p "$work"
 trap 'rm -rf "$work"' EXIT
