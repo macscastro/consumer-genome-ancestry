@@ -1,0 +1,18 @@
+name: consumer-genome-haplotypes
+channels:
+  - conda-forge
+  - bioconda
+  - nodefaults
+dependencies:
+  - python=3.12
+  - snakemake-minimal=9
+  - bcftools=1.21
+  - curl
+  - openjdk=17
+  - beagle=5.4_29Oct24.c8e
+  - numpy
+  - zlib
+  - gcc_linux-64
+  - r-base
+  - r-optparse
+  - r-data.table
