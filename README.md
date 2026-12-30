@@ -100,7 +100,7 @@ conda activate consumer-genome-haplotypes
 bash run_haplotypes.sh
 ```
 
-It uses the public genomes that `run.sh` has already prepared, so it only downloads two small programs. It needs no more memory than `run.sh`. Expect several hours, most of them spent filling gaps in the public genomes, so let it run overnight. If it stops, run the same command again. There is no `--example`, because one chromosome is not enough.
+It uses the public genomes that `run.sh` has already prepared, so it only downloads two small programs. It needs no more memory than `run.sh`: on a laptop with 7 GB the painting peaked at 1.7 GB on chromosome 1 and 2, and Beagle at 1.0 GB. A full run of the 22 chromosomes took about five hours there, nine tenths of it spent filling gaps in the public genomes, so let it run overnight. If it stops, run the same command again. There is no `--example`, because one chromosome is not enough.
 
 | In `results/haplotypes/` | Contents |
 | --- | --- |
